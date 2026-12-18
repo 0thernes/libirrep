@@ -14,6 +14,9 @@
  *  selection rules
  *  `|j1 − j2| ≤ J ≤ j1 + j2`, `m1 + m2 = M`, `|m_i| ≤ j_i`
  *  are violated — so a zero result is indistinguishable from an invalid one.
+ *  The recurrence supports at most 512 terms, varying j1 from
+ *  max(|j2-j3|, |m1|) to j2+j3 in unit steps. A longer series also
+ *  returns 0.0, except for the closed-form j1=0 case.
  *  (Builder functions signal failure via @c NULL + @ref irrep_last_error.)
  */
 #ifndef IRREP_CLEBSCH_GORDAN_H
