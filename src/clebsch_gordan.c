@@ -83,17 +83,26 @@ static inline int iabs_(int x) {
  * -------------------------------------------------------------------------- */
 
 #define IRREP_3J_SMALL_FACT_MAX 64
-static double small_factorial_[IRREP_3J_SMALL_FACT_MAX + 1];
-static int    small_factorial_init_ = 0;
-
-static void init_small_factorial_(void) {
-    if (small_factorial_init_)
-        return;
-    small_factorial_[0] = 1.0;
-    for (int n = 1; n <= IRREP_3J_SMALL_FACT_MAX; ++n)
-        small_factorial_[n] = small_factorial_[n - 1] * (double)n;
-    small_factorial_init_ = 1;
-}
+/* Immutable factorials, rounded as in the original iterative product. */
+static const double small_factorial_[IRREP_3J_SMALL_FACT_MAX + 1] = {
+    0x1.0000000000000p+0,   0x1.0000000000000p+0,   0x1.0000000000000p+1,   0x1.8000000000000p+2,
+    0x1.8000000000000p+4,   0x1.e000000000000p+6,   0x1.6800000000000p+9,   0x1.3b00000000000p+12,
+    0x1.3b00000000000p+15,  0x1.6260000000000p+18,  0x1.baf8000000000p+21,  0x1.308a800000000p+25,
+    0x1.c8cfc00000000p+28,  0x1.7328cc0000000p+32,  0x1.44c3b28000000p+36,  0x1.3077775800000p+40,
+    0x1.3077775800000p+44,  0x1.437eeecd80000p+48,  0x1.6beecca730000p+52,  0x1.b02b930689000p+56,
+    0x1.0e1b3be415a00p+61,  0x1.6283be9b5c620p+65,  0x1.e77526159f06cp+69,  0x1.5e5c335f8a4cep+74,
+    0x1.06c52687a7b9ap+79,  0x1.9a940c33f6121p+83,  0x1.4d9849ea37eebp+88,  0x1.19787e5d9f316p+93,
+    0x1.ec92dd23d6966p+97,  0x1.be6518687a784p+102, 0x1.a27ec6e1f2d0cp+107, 0x1.956ad0aae33a4p+112,
+    0x1.956ad0aae33a4p+117, 0x1.a21627303a541p+122, 0x1.bc3789a33df95p+127, 0x1.e5dcbe8a8bc8bp+132,
+    0x1.114c2b2deea0ep+138, 0x1.3c0011ed1bea0p+143, 0x1.774015499125ep+148, 0x1.c95619f1a8e63p+153,
+    0x1.1dd5d037098fep+159, 0x1.6e39f2c684405p+164, 0x1.e0ac0ea48d947p+169, 0x1.42f399d68f1fcp+175,
+    0x1.bc0ef38704cbap+180, 0x1.383a833aef5f3p+186, 0x1.c0d41ca4b818dp+191, 0x1.499bc508f7324p+197,
+    0x1.ee69a78d72cb6p+202, 0x1.7a88e4484be3bp+208, 0x1.27baf2587b49ep+214, 0x1.d751f23d047dcp+219,
+    0x1.7ef294d193a63p+225, 0x1.3d20e33d8e45ap+231, 0x1.0b93bfbbf00acp+237, 0x1.cbe5f18b04928p+242,
+    0x1.92693359a4003p+248, 0x1.6665b1bbd6103p+254, 0x1.44cc291239febp+260, 0x1.2b6c35dccd76dp+266,
+    0x1.18b5727f009f6p+272, 0x1.0b8cf1210c97ep+278, 0x1.0330899804332p+284, 0x1.fe478ee34844ap+289,
+    0x1.fe478ee34844ap+295,
+};
 
 /* Direct Racah single-sum evaluation of (j₁ j₂ j₃; m₁ m₂ m₃).
  * Caller has already applied selection rules and verified that
@@ -101,8 +110,6 @@ static void init_small_factorial_(void) {
  * doubled-integers; conversion divides by 2. */
 static double wigner_3j_racah_small_(int two_j1, int two_m1, int two_j2, int two_m2,
                                       int two_j3, int two_m3) {
-    init_small_factorial_();
-
     /* Half-integers as integers via doubled form. The selection-rule
      * checks already ensured all the following are non-negative integers. */
     const int j1pm1 = (two_j1 + two_m1) / 2;
@@ -392,6 +399,13 @@ double irrep_wigner_3j_2j(int two_j1, int two_m1, int two_j2, int two_m2, int tw
     if (two_j3 > two_j_max) two_j_max = two_j3;
     if (two_j_max <= 30)
         return wigner_3j_racah_small_(two_j1, two_m1, two_j2, two_m2, two_j3, two_m3);
+
+    /* (0 j j; 0 m -m) = (-1)^(j-m) / sqrt(2j+1).
+     * This closed form needs no recurrence workspace. */
+    if (two_j1 == 0) {
+        int exponent = (two_j2 - two_m2) / 2;
+        return ((exponent & 1) ? -1.0 : 1.0) / sqrt((double)two_j2 + 1.0);
+    }
 
     double j2 = 0.5 * (double)two_j2;
     double j3 = 0.5 * (double)two_j3;

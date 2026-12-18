@@ -21,6 +21,27 @@
 #include "reference_data/cg_reference.h"
 #include <math.h>
 
+#if defined(__linux__) && !defined(__STDC_NO_THREADS__)
+#include <stdatomic.h>
+#include <threads.h>
+
+static atomic_int ready;
+static atomic_int start;
+
+static int        first_cg_call(void *arg) {
+    (void)arg;
+    atomic_fetch_add(&ready, 1);
+    while (!atomic_load(&start))
+        thrd_yield();
+    const double expected = 1.0 / sqrt(2.0);
+    for (int i = 0; i < 100; ++i) {
+        if (!(fabs(irrep_cg_2j(1, 1, 1, -1, 2, 0) - expected) < 1e-12))
+            return 1;
+    }
+    return 0;
+}
+#endif
+
 static int iabs_(int x) {
     return x < 0 ? -x : x;
 }
@@ -28,7 +49,36 @@ static int iabs_(int x) {
 int main(void) {
     IRREP_TEST_START("clebsch_gordan");
 
+#if defined(__linux__) && !defined(__STDC_NO_THREADS__)
+    /* Synchronise the first Racah calls so a race detector can observe
+     * concurrent access to the factorial table. */
+    enum { workers = 8 };
+    thrd_t threads[workers];
+    int    created = 0;
+    for (; created < workers; ++created) {
+        if (thrd_create(&threads[created], first_cg_call, NULL) != thrd_success)
+            break;
+    }
+    while (atomic_load(&ready) < created)
+        thrd_yield();
+    atomic_store(&start, 1);
+    IRREP_ASSERT(created == workers);
+    for (int i = 0; i < created; ++i) {
+        int result = 1;
+        IRREP_ASSERT(thrd_join(threads[i], &result) == thrd_success);
+        IRREP_ASSERT(result == 0);
+    }
+#endif
+
     const double tol = 1e-12;
+
+    /* Coupling with spin zero has a closed form, even at the series limit. */
+    IRREP_ASSERT_NEAR(irrep_cg_2j(0, 0, 511, 1, 511, 1), 1.0, tol);
+    IRREP_ASSERT_NEAR(irrep_cg_2j(0, 0, 512, 0, 512, 0), 1.0, tol);
+    IRREP_ASSERT_NEAR(irrep_cg_2j(0, 0, 512, 2, 512, 0), 0.0, tol);
+    /* Nonzero spin still uses the documented 512-term recurrence limit. */
+    IRREP_ASSERT_NEAR(irrep_cg_2j(2, 0, 511, 1, 511, 1), -1.0 / sqrt(511.0 * 513.0), tol);
+    IRREP_ASSERT_NEAR(irrep_cg_2j(2, 0, 512, 2, 512, 2), 0.0, tol);
 
     /* -------- hand-tabulated values (Sakurai Appendix A) -------- */
 
